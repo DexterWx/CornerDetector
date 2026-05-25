@@ -1,0 +1,155 @@
+# CornerDetector 配置文件
+# 包含训练、推理、评估、导出的所有配置参数
+
+# ==================== 训练参数 ====================
+train:
+  # 模型架构
+  model:
+    backbone: "sa12"  # 骨干网络: "sa12" (FastViT-SA12, 12.74M参数) 或 "t8" (FastViT-T8, 轻量级)
+    bifpn_channels: 256  # BiFPN 通道数
+    bifpn_layers: 3  # BiFPN 层数
+    num_corners: 4  # 角点数量
+    predict_edge: true  # 是否预测边缘
+    heatmap_size: 128  # 热力图输出尺寸 (64 或 128, 更大的尺寸精度更高但速度更慢)
+    pretrained: "pretrained/fastvit_sa12.pth.tar"  # 预训练权重路径 (为空则不加载)
+    resume: ""  # 恢复训练的检查点路径 (为空则从头训练)
+    freeze_backbone: false  # 是否冻结骨干网络
+
+  # 数据处理
+  data:
+    input_size: 256  # 输入图像尺寸
+    corner_sigma: 2.0  # 角点高斯分布标准差
+    edge_sigma: 1.0  # 边缘高斯分布标准差
+    train_images: "data/raw/train/images"  # 训练图片目录
+    train_labels: "data/raw/train/labels"  # 训练标注目录
+    val_images: "data/raw/val/images"  # 验证图片目录
+    val_labels: "data/raw/val/labels"  # 验证标注目录
+    num_workers: 8  # 数据加载线程数
+
+  # 训练超参数
+  hyperparameters:
+    epochs: 100  # 训练轮数
+    batch_size: 32  # 批次大小 (16GB显存推荐16-24)
+    lr: 0.001  # 学习率
+    weight_decay: 0.0001  # 权重衰减
+    warmup_epochs: 5  # 学习率预热轮数
+    backbone_lr_ratio: 0.1  # 骨干网络学习率比例 (相对于基础学习率)
+
+  # 损失函数
+  loss:
+    corner_weight: 1.0  # 角点损失权重
+    edge_weight: 0.2  # 边缘损失权重
+    # Adaptive Wing Loss 参数
+    awing:
+      omega: 14.0
+      theta: 0.5
+      epsilon: 1.0
+      alpha: 2.1
+      foreground_weight: 10.0  # 前景权重倍数，target=1处的权重（越大越重视角点峰值区域）
+
+  # 训练策略
+  strategy:
+    amp: true  # 是否使用混合精度训练
+    early_stopping: 10  # 早停patience (0表示禁用)
+    save_freq: 10  # 保存频率 (每N个epoch保存一次)
+    print_freq: 10  # 打印频率 (每N个batch打印一次)
+
+  # 输出
+  output:
+    dir: "checkpoints/checkpoints_edge0.2_heat128"  # 检查点输出目录
+    save_best: true  # 是否保存最佳模型
+    save_latest: false  # 是否保存最新模型
+
+  # 设备
+  device: "cuda"  # 设备: "cuda" 或 "cpu"
+
+# ==================== 推理参数 ====================
+inference:
+  # 模型架构
+  model:
+    backbone: "sa12"  # 骨干网络: "sa12" 或 "t8"
+    bifpn_channels: 256  # BiFPN 通道数
+    bifpn_layers: 3  # BiFPN 层数
+    num_corners: 4  # 角点数量
+    predict_edge: true  # 是否预测边缘
+    heatmap_size: 128  # 热力图输出尺寸
+    path: "checkpoints/checkpoints_edge0.2_heat128/best.pth"  # 模型路径 (.pth 或 .onnx)
+    type: "pytorch"  # 模型类型: "pytorch" 或 "onnx" (自动从文件扩展名推断)
+
+  # 数据处理
+  data:
+    input_size: 256  # 输入图像尺寸
+    heatmap_threshold: 0.3  # 热力图阈值（用于提取角点）
+
+  # 输入输出
+  io:
+    image: ""  # 输入图片路径 (命令行必须指定)
+    output: "result.jpg"  # 输出图片路径
+    visualize: true  # 是否保存热力图可视化
+
+  # ONNX 推理设置
+  onnx:
+    providers: ["CUDAExecutionProvider", "CPUExecutionProvider"]  # ONNX 执行提供者
+
+  # 设备
+  device: "cpu"  # 设备: "cuda" 或 "cpu"
+
+# ==================== 评估参数 ====================
+evaluate:
+  # 模型架构
+  model:
+    backbone: "sa12"  # 骨干网络: "sa12" 或 "t8"
+    bifpn_channels: 256  # BiFPN 通道数
+    bifpn_layers: 3  # BiFPN 层数
+    num_corners: 4  # 角点数量
+    predict_edge: true  # 是否预测边缘
+    heatmap_size: 64  # 热力图输出尺寸
+    path: "checkpoints/best.pth"  # 模型路径
+
+  # 数据处理
+  data:
+    input_size: 256  # 输入图像尺寸
+    corner_sigma: 2.0  # 角点高斯分布标准差
+    edge_sigma: 1.0  # 边缘高斯分布标准差
+    heatmap_threshold: 0.3  # 热力图阈值（用于提取角点）
+    val_images: "data/raw/val/images"  # 验证图片目录
+    val_labels: "data/raw/val/labels"  # 验证标注目录
+    batch_size: 8  # 批次大小
+    num_workers: 4  # 数据加载线程数
+
+  # 评估指标
+  metrics:
+    distance_thresholds: [5, 10, 15, 20]  # 准确率阈值 (像素)
+
+  # 设备
+  device: "cuda"  # 设备: "cuda" 或 "cpu"
+
+# ==================== ONNX 导出参数 ====================
+export:
+  # 模型架构
+  model:
+    backbone: "sa12"  # 骨干网络: "sa12" 或 "t8"
+    bifpn_channels: 256  # BiFPN 通道数
+    bifpn_layers: 3  # BiFPN 层数
+    num_corners: 4  # 角点数量
+    predict_edge: true  # 是否预测边缘
+    heatmap_size: 64  # 热力图输出尺寸
+
+  # 数据处理
+  data:
+    input_size: 256  # 输入图像尺寸
+
+  # 输入输出
+  io:
+    model: "checkpoints/best.pth"  # PyTorch 模型路径
+    output: "checkpoints/model.onnx"  # 输出 ONNX 模型路径
+
+  # 导出设置
+  settings:
+    opset: 11  # ONNX opset 版本
+    simplify: true  # 是否简化 ONNX 模型 (需要 onnx-simplifier)
+    verify: true  # 是否验证 ONNX 模型输出
+    dynamic_axes: false  # 是否使用动态轴 (支持可变batch size)
+
+  # 设备
+  device: "cuda"  # 设备: "cuda" 或 "cpu"
