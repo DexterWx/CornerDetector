@@ -4,6 +4,9 @@
 
 import cv2
 import numpy as np
+import requests
+from io import BytesIO
+from PIL import Image
 
 
 def visualize_heatmap(image, heatmap, alpha=0.5):
@@ -93,7 +96,7 @@ def visualize_result(image_path, corners, corner_heatmap=None, edge_heatmap=None
     """完整的结果可视化
 
     Args:
-        image_path: 输入图片路径
+        image_path: 输入图片路径或 URL
         corners: list of (x, y) 角点坐标
         corner_heatmap: (4, H, W) 角点热力图（可选）
         edge_heatmap: (1, H, W) 边缘热力图（可选）
@@ -103,10 +106,19 @@ def visualize_result(image_path, corners, corner_heatmap=None, edge_heatmap=None
     Returns:
         result_image: 可视化结果图片
     """
-    # 读取原图
-    image = cv2.imread(str(image_path))
-    if image is None:
-        raise ValueError(f"Failed to load image: {image_path}")
+    # 读取原图（支持 URL）
+    if isinstance(image_path, str) and (image_path.startswith('http://') or image_path.startswith('https://')):
+        # 从 URL 加载
+        response = requests.get(image_path, timeout=10)
+        response.raise_for_status()
+        pil_image = Image.open(BytesIO(response.content)).convert('RGB')
+        # PIL 是 RGB，转换为 OpenCV 的 BGR
+        image = cv2.cvtColor(np.array(pil_image), cv2.COLOR_RGB2BGR)
+    else:
+        # 从本地路径加载
+        image = cv2.imread(str(image_path))
+        if image is None:
+            raise ValueError(f"Failed to load image: {image_path}")
 
     # 绘制角点和边缘
     visualize_corners(image, corners)

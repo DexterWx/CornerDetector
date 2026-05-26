@@ -19,14 +19,14 @@ import torch.nn as nn
 from typing import Dict
 
 try:
-    from .fastvit import fastvit_sa12, fastvit_t8
+    from .fastvit import fastvit_sa12, fastvit_sa24, fastvit_t8
     from .modules.mobileone import reparameterize_model
 except ImportError:
     # 当直接运行此文件时
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).parent.parent))
-    from models.fastvit import fastvit_sa12, fastvit_t8
+    from models.fastvit import fastvit_sa12, fastvit_sa24, fastvit_t8
     from models.modules.mobileone import reparameterize_model
 
 
@@ -36,6 +36,11 @@ BACKBONE_CONFIGS = {
         'model_fn': fastvit_sa12,
         'feature_channels': [64, 128, 256, 512],
         'description': 'FastViT-SA12 (标准精度模型)'
+    },
+    'sa24': {
+        'model_fn': fastvit_sa24,
+        'feature_channels': [64, 128, 256, 512],
+        'description': 'FastViT-SA24 (高精度模型)'
     },
     't8': {
         'model_fn': fastvit_t8,
@@ -51,7 +56,7 @@ class FastViTBackbone(nn.Module):
     def __init__(self, backbone='sa12', pretrained_path=None, freeze_backbone=False):
         """
         Args:
-            backbone: 模型变体 ('sa12' 或 't8')
+            backbone: 模型变体 ('sa12', 'sa24' 或 't8')
             pretrained_path: 预训练模型路径 (.pth.tar)
             freeze_backbone: 是否冻结 backbone 参数
         """
@@ -136,8 +141,10 @@ class FastViTBackbone(nn.Module):
         x = self.model.patch_embed(x)  # (B, 64, 64, 64)
 
         # 提取各 stage 的特征
-        # network 结构: [stage0, downsample, stage1, downsample, stage2, downsample, pos_emb, stage3]
-        # 索引:          0        1          2        3          4        5          6        7
+        # network 结构 (SA12/SA24): [stage0, downsample, stage1, downsample, stage2, downsample, pos_emb, stage3]
+        # 索引:                       0        1          2        3          4        5          6        7
+        # network 结构 (T8):        [stage0, downsample, stage1, downsample, stage2, downsample, stage3]
+        # 索引:                       0        1          2        3          4        5          6
         features = {}
 
         # Stage 0 -> C2 (64, 32, 32)
@@ -165,12 +172,15 @@ class FastViTBackbone(nn.Module):
         # Downsample
         x = self.model.network[5](x)  # (B, 512, 8, 8)
 
-        # Position embedding (if exists)
-        if len(self.model.network) > 6:
+        # Position embedding (if exists) - SA12/SA24 有，T8 没有
+        stage3_idx = 6
+        if len(self.model.network) > 7:
+            # SA12/SA24: 有 pos_emb 层
             x = self.model.network[6](x)  # RepCPE
+            stage3_idx = 7
 
         # Stage 3 -> C5 (512, 8, 8)
-        x = self.model.network[7](x)  # (B, 512, 8, 8)
+        x = self.model.network[stage3_idx](x)  # (B, 512, 8, 8)
         features['C5'] = self.model.norm6(x)
 
         return features

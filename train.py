@@ -56,8 +56,8 @@ def parse_args():
                         help='验证标注目录')
 
     # 模型参数（可选，覆盖配置文件）
-    parser.add_argument('--backbone', type=str, default=None, choices=['sa12', 't8'],
-                        help='骨干网络: sa12 或 t8')
+    parser.add_argument('--backbone', type=str, default=None, choices=['sa12', 'sa24', 't8'],
+                        help='骨干网络: sa12, sa24 或 t8')
     parser.add_argument('--pretrained', type=str, default=None,
                         help='FastViT 预训练模型路径')
     parser.add_argument('--resume', type=str, default=None,

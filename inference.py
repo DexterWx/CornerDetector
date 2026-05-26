@@ -27,7 +27,7 @@ def parse_args():
 
     # 输入输出（可选，覆盖配置文件）
     parser.add_argument('--image', type=str, default=None,
-                        help='输入图片路径')
+                        help='输入图片路径或 URL')
     parser.add_argument('--model', type=str, default=None,
                         help='模型路径 (.pth 或 .onnx)')
     parser.add_argument('--output', type=str, default=None,
@@ -36,8 +36,8 @@ def parse_args():
                         help='可视化热力图')
 
     # 模型参数（可选，覆盖配置文件）
-    parser.add_argument('--backbone', type=str, default=None, choices=['sa12', 't8'],
-                        help='骨干网络: sa12 或 t8')
+    parser.add_argument('--backbone', type=str, default=None, choices=['sa12', 'sa24', 't8'],
+                        help='骨干网络: sa12, sa24 或 t8')
     parser.add_argument('--heatmap-size', type=int, default=None,
                         help='热力图输出尺寸 (默认64, 需与训练时一致)')
     parser.add_argument('--device', type=str, default=None,
@@ -97,10 +97,21 @@ def load_onnx_model(model_path):
 
 
 def preprocess_for_inference(image_path, target_size=256):
-    """预处理图片用于推理"""
+    """预处理图片用于推理（支持本地路径和 URL）"""
     # 获取原图尺寸
     from PIL import Image
-    orig_image = Image.open(image_path)
+    from io import BytesIO
+    import requests
+
+    if isinstance(image_path, str) and (image_path.startswith('http://') or image_path.startswith('https://')):
+        # 从 URL 加载
+        response = requests.get(image_path, timeout=10)
+        response.raise_for_status()
+        orig_image = Image.open(BytesIO(response.content))
+    else:
+        # 从本地路径加载
+        orig_image = Image.open(image_path)
+
     orig_size = orig_image.size  # (width, height)
 
     # 使用共享的预处理逻辑
@@ -129,6 +140,9 @@ def inference_pytorch(model, image_path, device):
     with torch.no_grad():
         start_time = time.time()
         corner_heatmap, edge_heatmap = model(image_tensor)
+        # GPU 需要同步以获得准确的计时
+        if device.type == 'cuda':
+            torch.cuda.synchronize()
         inference_time = time.time() - start_time
 
     # 转换为numpy
@@ -171,9 +185,13 @@ def main():
     if not cfg.inference.io.image:
         raise ValueError("必须指定输入图片路径 (--image 或在配置文件中设置)")
 
-    # 检查文件
-    if not os.path.exists(cfg.inference.io.image):
-        raise FileNotFoundError(f"Image not found: {cfg.inference.io.image}")
+    # 检查文件（支持 URL）
+    image_path = cfg.inference.io.image
+    is_url = isinstance(image_path, str) and (image_path.startswith('http://') or image_path.startswith('https://'))
+
+    if not is_url and not os.path.exists(image_path):
+        raise FileNotFoundError(f"Image not found: {image_path}")
+
     if not os.path.exists(cfg.inference.model.path):
         raise FileNotFoundError(f"Model not found: {cfg.inference.model.path}")
 

@@ -6,19 +6,21 @@
 
 import numpy as np
 from PIL import Image
+from io import BytesIO
+import requests
 
 
 def preprocess_image_pil(image_path, target_size):
     """使用 PIL 预处理图片（与官方 FastViT 一致）。
 
     处理流程：
-    1. 使用 PIL 读取图片
+    1. 使用 PIL 读取图片（支持本地路径和 URL）
     2. Padding 短边到正方形（使用 ImageNet mean 填充，居中放置）
     3. Resize 到目标尺寸（使用 PIL BILINEAR）
     4. 转换为 numpy array
 
     Args:
-        image_path: 图片路径（str 或 Path）
+        image_path: 图片路径（str 或 Path）或 URL
         target_size: 目标尺寸（int）
 
     Returns:
@@ -26,8 +28,15 @@ def preprocess_image_pil(image_path, target_size):
         scale: 缩放比例（float）
         offset: padding 偏移量 (offset_x, offset_y)
     """
-    # 1. 读取图片（使用 PIL）
-    image = Image.open(image_path).convert("RGB")
+    # 1. 读取图片（使用 PIL，支持 URL）
+    if isinstance(image_path, str) and (image_path.startswith('http://') or image_path.startswith('https://')):
+        # 从 URL 加载图片
+        response = requests.get(image_path, timeout=10)
+        response.raise_for_status()
+        image = Image.open(BytesIO(response.content)).convert("RGB")
+    else:
+        # 从本地路径加载图片
+        image = Image.open(image_path).convert("RGB")
     orig_w, orig_h = image.size
 
     # 2. Padding 短边到正方形（保持长宽比）

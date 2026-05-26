@@ -110,79 +110,97 @@ def merge_config_with_args(config: Config, args: argparse.Namespace, section: st
 
 def _update_nested_config(config_dict: Dict, key: str, value: Any, section: str):
     """
-    更新嵌套配置字典
+    更新嵌套配置字典 - 使用智能路径推断
 
-    将命令行参数映射到配置结构中的正确位置
-    例如: --batch-size -> train.hyperparameters.batch_size
+    根据参数名和当前section自动推断配置路径
+    例如:
+      - train section: --batch-size -> train.hyperparameters.batch_size
+      - inference section: --output -> inference.io.output
     """
-    # 参数映射表：命令行参数名 -> (section, nested_path)
-    param_mapping = {
-        # 训练参数
-        'train_images': ('train', 'data.train_images'),
-        'train_labels': ('train', 'data.train_labels'),
-        'val_images': ('train', 'data.val_images'),
-        'val_labels': ('train', 'data.val_labels'),
-        'num_workers': ('train', 'data.num_workers'),
-        'pretrained': ('train', 'model.pretrained'),
-        'resume': ('train', 'model.resume'),
-        'freeze_backbone': ('train', 'model.freeze_backbone'),
-        'backbone': ('train', 'model.backbone'),
-        'heatmap_size': ('train', 'model.heatmap_size'),
-        'epochs': ('train', 'hyperparameters.epochs'),
-        'batch_size': ('train', 'hyperparameters.batch_size'),
-        'lr': ('train', 'hyperparameters.lr'),
-        'weight_decay': ('train', 'hyperparameters.weight_decay'),
-        'warmup_epochs': ('train', 'hyperparameters.warmup_epochs'),
-        'corner_weight': ('train', 'loss.corner_weight'),
-        'edge_weight': ('train', 'loss.edge_weight'),
-        'amp': ('train', 'strategy.amp'),
-        'early_stopping': ('train', 'strategy.early_stopping'),
-        'save_freq': ('train', 'strategy.save_freq'),
-        'print_freq': ('train', 'strategy.print_freq'),
-        'output': ('train', 'output.dir'),
-        'device': ('train', 'device'),
-
-        # 推理参数
-        'image': ('inference', 'io.image'),
-        'model': ('inference', 'model.path'),
-        'output': ('inference', 'io.output'),
-        'visualize': ('inference', 'io.visualize'),
-        'backbone': ('inference', 'model.backbone'),
-        'heatmap_size': ('inference', 'model.heatmap_size'),
-        'device': ('inference', 'device'),
-
-        # 评估参数
-        'val_images': ('evaluate', 'data.val_images'),
-        'val_labels': ('evaluate', 'data.val_labels'),
-        'batch_size': ('evaluate', 'data.batch_size'),
-        'num_workers': ('evaluate', 'data.num_workers'),
-        'model': ('evaluate', 'model.path'),
-        'backbone': ('evaluate', 'model.backbone'),
-        'heatmap_size': ('evaluate', 'model.heatmap_size'),
-        'device': ('evaluate', 'device'),
-
-        # 导出参数
-        'model': ('export', 'io.model'),
-        'output': ('export', 'io.output'),
-        'opset': ('export', 'settings.opset'),
-        'simplify': ('export', 'settings.simplify'),
-        'verify': ('export', 'settings.verify'),
-        'backbone': ('export', 'model.backbone'),
-        'heatmap_size': ('export', 'model.heatmap_size'),
-        'device': ('export', 'device'),
+    # 定义每个section的参数路径映射规则
+    section_rules = {
+        'train': {
+            # 数据参数
+            'train_images': 'data.train_images',
+            'train_labels': 'data.train_labels',
+            'val_images': 'data.val_images',
+            'val_labels': 'data.val_labels',
+            'num_workers': 'data.num_workers',
+            # 模型参数
+            'pretrained': 'model.pretrained',
+            'resume': 'model.resume',
+            'freeze_backbone': 'model.freeze_backbone',
+            'backbone': 'model.backbone',
+            'heatmap_size': 'model.heatmap_size',
+            # 超参数
+            'epochs': 'hyperparameters.epochs',
+            'batch_size': 'hyperparameters.batch_size',
+            'lr': 'hyperparameters.lr',
+            'weight_decay': 'hyperparameters.weight_decay',
+            'warmup_epochs': 'hyperparameters.warmup_epochs',
+            # 损失权重
+            'corner_weight': 'loss.corner_weight',
+            'edge_weight': 'loss.edge_weight',
+            # 训练策略
+            'amp': 'strategy.amp',
+            'early_stopping': 'strategy.early_stopping',
+            'save_freq': 'strategy.save_freq',
+            'print_freq': 'strategy.print_freq',
+            # 输出
+            'output': 'output.dir',
+            'device': 'device',
+        },
+        'inference': {
+            # IO参数
+            'image': 'io.image',
+            'output': 'io.output',
+            'visualize': 'io.visualize',
+            # 模型参数
+            'model': 'model.path',
+            'backbone': 'model.backbone',
+            'heatmap_size': 'model.heatmap_size',
+            'device': 'device',
+        },
+        'evaluate': {
+            # 数据参数
+            'val_images': 'data.val_images',
+            'val_labels': 'data.val_labels',
+            'batch_size': 'data.batch_size',
+            'num_workers': 'data.num_workers',
+            # 模型参数
+            'model': 'model.path',
+            'backbone': 'model.backbone',
+            'heatmap_size': 'model.heatmap_size',
+            'device': 'device',
+        },
+        'export': {
+            # IO参数
+            'model': 'io.model',
+            'output': 'io.output',
+            # 模型参数
+            'backbone': 'model.backbone',
+            'heatmap_size': 'model.heatmap_size',
+            # 导出设置
+            'opset': 'settings.opset',
+            'simplify': 'settings.simplify',
+            'verify': 'settings.verify',
+            'device': 'device',
+        }
     }
 
-    # 查找映射
-    if key in param_mapping:
-        target_section, nested_path = param_mapping[key]
+    # 获取当前section的映射规则
+    if section not in section_rules:
+        return
 
-        # 只更新当前 section 的参数
-        if target_section == section:
-            _set_nested_value(config_dict[target_section], nested_path, value)
+    rules = section_rules[section]
+
+    # 查找映射路径
+    if key in rules:
+        nested_path = rules[key]
+        _set_nested_value(config_dict[section], nested_path, value)
     else:
         # 未映射的参数，尝试直接设置到 section 根级别
-        if section in config_dict:
-            config_dict[section][key] = value
+        config_dict[section][key] = value
 
 
 def _set_nested_value(config_dict: Dict, path: str, value: Any):

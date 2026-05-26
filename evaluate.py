@@ -38,8 +38,8 @@ def parse_args():
                         help='数据加载线程数')
 
     # 模型参数（可选，覆盖配置文件）
-    parser.add_argument('--backbone', type=str, default=None, choices=['sa12', 't8'],
-                        help='骨干网络: sa12 或 t8')
+    parser.add_argument('--backbone', type=str, default=None, choices=['sa12', 'sa24', 't8'],
+                        help='骨干网络: sa12, sa24 或 t8')
     parser.add_argument('--heatmap-size', type=int, default=None,
                         help='热力图输出尺寸 (默认64, 需与训练时一致)')
     parser.add_argument('--device', type=str, default=None,
@@ -79,7 +79,7 @@ def load_model(model_path, device, cfg):
 
 
 @torch.no_grad()
-def evaluate(model, val_loader, device):
+def evaluate(model, val_loader, device, cfg):
     """评估模型"""
     model.eval()
 
@@ -180,7 +180,7 @@ def main():
     print(f"Validation samples: {len(val_dataset)}")
 
     # 评估
-    avg_loss, avg_corner_loss, avg_edge_loss, metrics = evaluate(model, val_loader, device)
+    avg_loss, avg_corner_loss, avg_edge_loss, metrics = evaluate(model, val_loader, device, cfg)
 
     # 打印结果
     print(f"\nLoss:")

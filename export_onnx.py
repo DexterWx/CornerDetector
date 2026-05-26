@@ -36,8 +36,8 @@ def parse_args():
                         help='验证导出的模型')
 
     # 模型参数（可选，覆盖配置文件）
-    parser.add_argument('--backbone', type=str, default=None, choices=['sa12', 't8'],
-                        help='骨干网络: sa12 或 t8')
+    parser.add_argument('--backbone', type=str, default=None, choices=['sa12', 'sa24', 't8'],
+                        help='骨干网络: sa12, sa24 或 t8')
     parser.add_argument('--heatmap-size', type=int, default=None,
                         help='热力图输出尺寸 (默认64, 需与训练时一致)')
 
