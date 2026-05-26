@@ -91,5 +91,8 @@ Thumbs.db
 !data/.gitkeep
 !logs/.gitkeep
 
-dev/
+dev/*jpg
+dev/*png
+dev/*txt
+dev/*xlsx
 nohup*
